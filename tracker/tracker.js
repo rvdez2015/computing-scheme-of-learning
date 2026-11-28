@@ -102,10 +102,10 @@ function renderDay(){
   for(const period of weeks[$('week').value]){
     const raw=period.cells[day],code=raw.split('\n')[0].trim();
     const activity=query('SELECT kind,name FROM activities WHERE week=? AND day=? AND period=?',[$('week').value,day,period.key])[0];
-    if(!code&&!activity)continue;
+    if(!code&&!activity&&!periodTimes[period.key])continue;
     const group=code.replace(/\/Co$/i,'');
     const next=query("SELECT l.title FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? AND workbook_done=0 AND COALESCE(actual,'')='' ORDER BY seq LIMIT 1",[group]);
-    const tr=body.insertRow();tr.append(periodHeading(period));[code||activity.join(' · '),next[0]?.[0]||'—'].forEach(v=>tr.insertCell().textContent=v);
+    const tr=body.insertRow();tr.append(periodHeading(period));[code||activity?.join(' · ')||({'lesson 5b':'Lunch',break:'Break'}[period.key]||'Free'),next[0]?.[0]||'—'].forEach(v=>tr.insertCell().textContent=v);
   }area.append(t);
 }
 function renderLessons(){
