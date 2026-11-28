@@ -1,6 +1,7 @@
 'use strict';
 const weekdays = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
 const periodTimes = {
+  'registration':'08:25–08:45', 'de-registration':'16:20–16:30', 'lesson 5b':'12:50–14:05',
   'lesson 1':'08:45–09:30', 'lesson 2':'09:30–10:15', 'break':'10:15–10:35',
   'lesson 3':'10:35–11:20', 'lesson 4':'11:20–12:05', 'lesson 5a':'12:05–12:50',
   'lesson 6':'14:05–14:50', 'lesson 7':'14:50–15:35', 'lesson 8':'15:35–16:20'
