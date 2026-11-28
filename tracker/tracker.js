@@ -61,6 +61,13 @@ function edit(slot,existing){
   if([...select.options].some(o=>o.value===idOf(slot)))select.value=idOf(slot);
   $('editor').showModal();
 }
+function periodHeading(period){
+  const heading=element('th',period.label);
+  heading.scope='row';
+  const time=periodTimes[period.key];
+  if(time) heading.append(element('small',time));
+  return heading;
+}
 function render(){
   weeks=currentWeeks();
   const week=$('week').value,activities=query('SELECT week,day,period,kind,name,place FROM activities');
@@ -70,7 +77,7 @@ function render(){
   else{
     const t=table(['Period',...weekdays]),body=t.createTBody();
     for(const row of weeks[week]){
-      const tr=body.insertRow();tr.append(element('th',row.label));
+      const tr=body.insertRow();tr.append(periodHeading(row));
       row.cells.forEach((cell,day)=>{
         const td=tr.insertCell(),slot=[week,day,row.key],a=indexed.get(idOf(slot));
         if(cell){td.textContent=cell.split('\n').filter(v=>v.trim()&&v.trim()!=='RV').join('\n');if(a)td.className='clash'}
@@ -98,7 +105,7 @@ function renderDay(){
     if(!code&&!activity)continue;
     const group=code.replace(/\/Co$/i,'');
     const next=query("SELECT l.title FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? AND workbook_done=0 AND COALESCE(actual,'')='' ORDER BY seq LIMIT 1",[group]);
-    const tr=body.insertRow();[period.label,code||activity.join(' · '),next[0]?.[0]||'—'].forEach(v=>tr.insertCell().textContent=v);
+    const tr=body.insertRow();tr.append(periodHeading(period));[code||activity.join(' · '),next[0]?.[0]||'—'].forEach(v=>tr.insertCell().textContent=v);
   }area.append(t);
 }
 function renderLessons(){
