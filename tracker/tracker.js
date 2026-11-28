@@ -28,6 +28,16 @@ function transaction(action,write=true){
     tx.onabort=()=>reject(failure||tx.error||Error('Save failed.'));
   });
 }
+function backfillCompleted(){
+  // Use the workbook date as a proxy only when the lesson could already have happened.
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const fields=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const cutoff=[fields.year,fields.month,fields.day].join('-');
+  db.run(`INSERT OR IGNORE INTO taught(grp,seq,title,actual,source)
+          SELECT grp,seq,title,planned,'workbook' FROM lessons
+          WHERE workbook_done=1 AND planned BETWEEN '1900-01-01' AND ?
+          AND date(planned)=planned`,[cutoff]);
+}
 const refresh=()=>transaction(()=>{},false);
 function currentWeeks(){return JSON.parse(query('SELECT weeks FROM timetable')[0]?.[0]||'{}')}
 function table(headings){
@@ -95,11 +105,13 @@ function renderLessons(){
   const group=$('group').value,area=$('records');area.replaceChildren();
   if(!group){area.textContent='Import the lesson tracker to view planned dates and record teaching.';return}
   const t=table(['Lesson','Planned','Workbook mark','Actual date taught']),body=t.createTBody();
-  for(const [seq,title,planned,done,actual] of query('SELECT l.seq,l.title,l.planned,l.workbook_done,t.actual FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? ORDER BY seq',[group])){
+  for(const [seq,title,planned,done,actual,source] of query('SELECT l.seq,l.title,l.planned,l.workbook_done,t.actual,t.source FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? ORDER BY seq',[group])){
     const tr=body.insertRow();[title,planned||'—',done?'Completed':'—'].forEach(v=>tr.insertCell().textContent=v);
     const date=document.createElement('input');date.type='date';date.value=actual||'';date.setAttribute('aria-label','Actual date for '+title);
-    date.onchange=()=>perform(()=>transaction(()=>{db.run('INSERT OR REPLACE INTO taught VALUES(?,?,?,?)',[group,seq,title,date.value])}),'Lesson record saved.');
-    tr.insertCell().append(date);
+    date.onchange=()=>perform(()=>transaction(()=>{db.run("INSERT OR REPLACE INTO taught(grp,seq,title,actual,source) VALUES(?,?,?,?,'manual')",[group,seq,title,date.value])}),'Lesson record saved.');
+    const cell=tr.insertCell();cell.append(date);
+    if(source==='workbook') cell.append(element('small','From workbook date'));
+    else if(done&&!actual) cell.append(element('small','Enter teaching date'));
   }area.append(t);
 }
 async function perform(action,message){
@@ -115,7 +127,7 @@ for(const id of ['timetable','lessons']){
         await transaction(()=>db.run('INSERT OR REPLACE INTO timetable VALUES(1,?,?)',[JSON.stringify(updated),file.name]));
       }else{
         const rows=readLessons(book);
-        await transaction(()=>{db.run('DELETE FROM lessons');for(const row of rows)db.run('INSERT INTO lessons VALUES(?,?,?,?,?)',row)});
+        await transaction(()=>{db.run('DELETE FROM lessons');for(const row of rows)db.run('INSERT INTO lessons VALUES(?,?,?,?,?)',row);backfillCompleted()});
       }
     },file.name+' saved.');event.target.value='';
   };
@@ -142,5 +154,10 @@ $('backup').onclick=()=>perform(async()=>{await refresh();const url=URL.createOb
   engine=await initSqlJs();
   storage=await new Promise((resolve,reject)=>{const request=indexedDB.open('scheme-lesson-tracker',1);
     request.onupgradeneeded=()=>request.result.createObjectStore('db');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
-  await refresh();status(query('SELECT filename FROM timetable')[0]?.[0]||'Choose your timetable workbook to begin.');
+  await transaction(()=>{
+    if(!query('PRAGMA table_info(taught)').some(row=>row[1]==='source')){
+      db.run("ALTER TABLE taught ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+      backfillCompleted();
+    }
+  });status(query('SELECT filename FROM timetable')[0]?.[0]||'Choose your timetable workbook to begin.');
 })().catch(e=>status('Could not open the tracker. '+e.message));

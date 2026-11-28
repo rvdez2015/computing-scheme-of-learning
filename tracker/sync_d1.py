@@ -32,8 +32,11 @@ def main():
     if not args.file.is_file() or not args.database or args.database.startswith('-'):
         parser.error('Supply an exported SQLite file and a D1 database name.')
     with sqlite3.connect(args.file.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        columns = TABLES.copy()
+        if any(row[1] == 'source' for row in db.execute('PRAGMA table_info(taught)')):
+            columns['taught'] += ',source'
         rows = [(table, n, json.dumps(row, ensure_ascii=False))
-                for table, cols in TABLES.items()
+                for table, cols in columns.items()
                 for n, row in enumerate(db.execute(f'SELECT {cols} FROM {table} ORDER BY {cols}'))]
     digest = hashlib.sha256(json.dumps(rows).encode()).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
