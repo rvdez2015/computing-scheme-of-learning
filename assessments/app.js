@@ -147,6 +147,13 @@ $('download').onclick=()=>{
 function route(){
   setup();const hash=location.hash.slice(1);
   if(hash==='alevel'||hash==='gcse'){$('spec').value=hash==='alevel'?'A Level':'GCSE';controls()}
+  const lesson=lessons.find(l=>l.key===hash);
+  if(lesson){
+    $('spec').value=lesson.level;$('scope').value='lesson';controls();
+    $('component').value=String(lesson.paper);controls();
+    $('unit').value=lesson.unit;controls();
+    $('lesson').value=lesson.key;controls();return;
+  }
   const old=topics.find(t=>t.id===hash);
   if(old){$('spec').value=old.level;controls();showSession(old.title,bank.filter(q=>q.topic===old.id),'Practice')}
 }

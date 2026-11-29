@@ -109,6 +109,12 @@ function appendPlan(cell,code,plans){
   const item=element(plan.url?'a':'span',plan.title);item.className='lesson-link';
   if(plan.url)item.href=plan.url;
   cell.append(item);
+  if(plan.url){
+    const presentation=element('a','Present lesson');
+    presentation.href=plan.url+'?present';
+    presentation.className='lesson-link';
+    cell.append(presentation);
+  }
   if(!plan.url){
     const select=document.createElement('select');select.setAttribute('aria-label','Choose scheme lesson for '+plan.title);
     select.add(new Option('Choose scheme lesson…',''));
