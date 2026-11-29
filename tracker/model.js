@@ -63,7 +63,9 @@ function readLessons(book) {
       classes.forEach((group,index)=>{
         const date = row.getCell(index+1).value;
         const planned = Object.prototype.toString.call(date) === '[object Date]' ? date.toISOString().slice(0,10) : '';
-        lessons.push([group,n,title,planned,/^y(es)?$/i.test(readText(row.getCell(doneCol)))?1:0]);
+        const secondClassColumn={Y5:22,Y6:21,Y7:22,'Y7 AI':22,Y8:19};
+        const completed=index===1?secondClassColumn[name]:doneCol;
+        lessons.push([group,n,title,planned,/^y(es)?$/i.test(readText(row.getCell(completed)))?1:0]);
       });
     });
   }

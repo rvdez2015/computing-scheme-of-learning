@@ -3,6 +3,9 @@ const $ = id=>document.getElementById(id);
 const status = message=>$('status').textContent=message;
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
 const schema=`
+ CREATE TABLE IF NOT EXISTS plan_links(grp TEXT,seq INTEGER,title TEXT,url TEXT,PRIMARY KEY(grp,seq,title));
+ CREATE TABLE IF NOT EXISTS pupils(grp TEXT,name TEXT,PRIMARY KEY(grp,name));
+ CREATE TABLE IF NOT EXISTS performance(grp TEXT,seq INTEGER,title TEXT,pupil TEXT,value TEXT,edited INTEGER,PRIMARY KEY(grp,seq,title,pupil));
  CREATE TABLE IF NOT EXISTS timetable(id INTEGER PRIMARY KEY CHECK(id=1), weeks TEXT, filename TEXT);
  CREATE TABLE IF NOT EXISTS activities(week TEXT,day INTEGER,period TEXT,kind TEXT,name TEXT,place TEXT,PRIMARY KEY(week,day,period));
  CREATE TABLE IF NOT EXISTS lessons(grp TEXT,seq INTEGER,title TEXT,planned TEXT,workbook_done INTEGER,PRIMARY KEY(grp,seq));
@@ -68,7 +71,9 @@ function periodHeading(period){
   if(time) heading.append(element('small',time));
   return heading;
 }
+let plans=new Map();
 function render(){
+  plans=nextLessons();
   weeks=currentWeeks();
   const week=$('week').value,activities=query('SELECT week,day,period,kind,name,place FROM activities');
   const indexed=new Map(activities.map(a=>[idOf(a.slice(0,3)),a]));
@@ -80,7 +85,7 @@ function render(){
       const tr=body.insertRow();tr.append(periodHeading(row));
       row.cells.forEach((cell,day)=>{
         const td=tr.insertCell(),slot=[week,day,row.key],a=indexed.get(idOf(slot));
-        if(cell){td.textContent=cell.split('\n').filter(v=>v.trim()&&v.trim()!=='RV').join('\n');if(a)td.className='clash'}
+        if(cell){td.textContent=cell.split('\n').filter(v=>v.trim()&&v.trim()!=='RV').join('\n');appendPlan(td,cell.split('\n')[0].trim(),plans);if(a)td.className='clash'}
         else td.append(button(a?a[3]+' · '+a[4]+(a[5]?' · '+a[5]:''):'+ Add',()=>edit(slot,a)));
       });
     }grid.append(t);
@@ -103,15 +108,16 @@ function renderDay(){
     const raw=period.cells[day],code=raw.split('\n')[0].trim();
     const activity=query('SELECT kind,name FROM activities WHERE week=? AND day=? AND period=?',[$('week').value,day,period.key])[0];
     if(!code&&!activity&&!periodTimes[period.key])continue;
-    const group=code.replace(/\/Co$/i,'');
-    const next=query("SELECT l.title FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? AND workbook_done=0 AND COALESCE(actual,'')='' ORDER BY seq LIMIT 1",[group]);
-    const tr=body.insertRow();tr.append(periodHeading(period));[code||activity?.join(' · ')||({'lesson 5b':'Lunch',break:'Break'}[period.key]||'Free'),next[0]?.[0]||'—'].forEach(v=>tr.insertCell().textContent=v);
+    const tr=body.insertRow();tr.append(periodHeading(period));
+    tr.insertCell().textContent=code||activity?.join(' · ')||({'lesson 5b':'Lunch',break:'Break'}[period.key]||'Free');
+    appendPlan(tr.insertCell(),code,plans);
   }area.append(t);
 }
 function renderLessons(){
   const group=$('group').value,area=$('records');area.replaceChildren();
+  renderSummary(group);
   if(!group){area.textContent='Import the lesson tracker to view planned dates and record teaching.';return}
-  const t=table(['Lesson','Planned','Workbook mark','Actual date taught']),body=t.createTBody();
+  const t=table(['Lesson','Planned','Workbook mark','Actual date taught','Student performance']),body=t.createTBody();
   for(const [seq,title,planned,done,actual,source] of query('SELECT l.seq,l.title,l.planned,l.workbook_done,t.actual,t.source FROM lessons l LEFT JOIN taught t USING(grp,seq,title) WHERE grp=? ORDER BY seq',[group])){
     const tr=body.insertRow();[title,planned||'—',done?'Completed':'—'].forEach(v=>tr.insertCell().textContent=v);
     const date=document.createElement('input');date.type='date';date.value=actual||'';date.setAttribute('aria-label','Actual date for '+title);
@@ -119,6 +125,7 @@ function renderLessons(){
     const cell=tr.insertCell();cell.append(date);
     if(source==='workbook') cell.append(element('small','From workbook date'));
     else if(done&&!actual) cell.append(element('small','Enter teaching date'));
+    tr.insertCell().append(button('Scores',()=>openMarks(group,seq,title)));
   }area.append(t);
 }
 async function perform(action,message){
@@ -134,7 +141,7 @@ for(const id of ['timetable','lessons']){
         await transaction(()=>db.run('INSERT OR REPLACE INTO timetable VALUES(1,?,?)',[JSON.stringify(updated),file.name]));
       }else{
         const rows=readLessons(book);
-        await transaction(()=>{db.run('DELETE FROM lessons');for(const row of rows)db.run('INSERT INTO lessons VALUES(?,?,?,?,?)',row);backfillCompleted()});
+        await transaction(()=>{db.run("DELETE FROM taught WHERE source='workbook'");db.run('DELETE FROM lessons');db.run('DELETE FROM performance WHERE edited=0');importPerformance(book,rows);for(const row of rows)db.run('INSERT INTO lessons VALUES(?,?,?,?,?)',row);backfillCompleted()});
       }
     },file.name+' saved.');event.target.value='';
   };
